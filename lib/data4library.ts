@@ -42,6 +42,25 @@ export function normalizeIsbn(isbn: string): string {
   return isbn.replace(/[^0-9Xx]/g, "");
 }
 
+export function getIsbnCandidates(isbn: string): string[] {
+  const compact = normalizeIsbn(isbn);
+
+  if (compact.length === 10 || compact.length === 13) {
+    return [compact];
+  }
+
+  const matches = compact.match(/97[89][0-9]{10}|[0-9]{9}[0-9Xx]/g) ?? [];
+  return Array.from(new Set(matches));
+}
+
+function isRecoverableLookupError(error: unknown): boolean {
+  return (
+    isData4LibraryApiError(error) &&
+    (error.code === "isbnLengthErr" ||
+      error.message.includes("ISBN을 확인해 주시기 바랍니다"))
+  );
+}
+
 function getTagValue(block: string, tag: string): string {
   const cdataMatch = block.match(
     new RegExp(`<${tag}><!\\[CDATA\\[([\\s\\S]*?)\\]\\]></${tag}>`),
@@ -197,14 +216,12 @@ export type LibrariesByIsbnResult = {
   failed: boolean;
 };
 
-export async function fetchLibrariesByIsbn(
-  isbn: string,
+async function fetchLibrariesByNormalizedIsbn(
+  normalizedIsbn: string,
   authKey: string,
   regionCode?: LibraryRegionCode,
 ): Promise<LibrariesByIsbnResult> {
-  const normalizedIsbn = normalizeIsbn(isbn);
-
-  if (normalizedIsbn.length < 10) {
+  if (normalizedIsbn.length !== 10 && normalizedIsbn.length !== 13) {
     return { libraries: [], failed: false };
   }
 
@@ -217,6 +234,10 @@ export async function fetchLibrariesByIsbn(
         targetRegionCode,
       ).catch((error: unknown) => {
         if (isData4LibraryApiError(error)) {
+          if (isRecoverableLookupError(error)) {
+            return null;
+          }
+
           throw error;
         }
 
@@ -246,6 +267,54 @@ export async function fetchLibrariesByIsbn(
   };
 }
 
+export async function fetchLibrariesByIsbn(
+  isbn: string,
+  authKey: string,
+  regionCode?: LibraryRegionCode,
+): Promise<LibrariesByIsbnResult> {
+  const isbnCandidates = getIsbnCandidates(isbn);
+
+  if (isbnCandidates.length === 0) {
+    return { libraries: [], failed: false };
+  }
+
+  const merged = new Map<string, Library>();
+  let hasSuccessfulLookup = false;
+
+  for (const isbnCandidate of isbnCandidates) {
+    let result: LibrariesByIsbnResult;
+
+    try {
+      result = await fetchLibrariesByNormalizedIsbn(
+        isbnCandidate,
+        authKey,
+        regionCode,
+      );
+    } catch (error) {
+      if (isRecoverableLookupError(error)) {
+        continue;
+      }
+
+      throw error;
+    }
+
+    if (!result.failed) {
+      hasSuccessfulLookup = true;
+    }
+
+    for (const library of result.libraries) {
+      if (!merged.has(library.libCode)) {
+        merged.set(library.libCode, library);
+      }
+    }
+  }
+
+  return {
+    libraries: Array.from(merged.values()),
+    failed: !hasSuccessfulLookup,
+  };
+}
+
 export async function attachLibrariesToBooks<
   T extends { isbn: string; libraries: Library[]; librariesLoadFailed: boolean },
 >(
@@ -265,9 +334,9 @@ export async function attachLibrariesToBooks<
 
   return Promise.all(
     books.map(async (book) => {
-      const isbn = normalizeIsbn(book.isbn);
+      const isbnCandidates = getIsbnCandidates(book.isbn);
 
-      if (isbn.length < 10) {
+      if (isbnCandidates.length === 0) {
         return {
           ...book,
           libraries: [],
@@ -275,8 +344,10 @@ export async function attachLibrariesToBooks<
         };
       }
 
+      const isbn = isbnCandidates.join("|");
+
       if (!cache.has(isbn)) {
-        cache.set(isbn, fetchLibrariesByIsbn(isbn, authKey, regionCode));
+        cache.set(isbn, fetchLibrariesByIsbn(book.isbn, authKey, regionCode));
       }
 
       const cached = await cache.get(isbn)!;

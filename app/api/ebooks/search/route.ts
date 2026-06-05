@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 
 import {
   attachLibrariesToBooks,
+  getIsbnCandidates,
   isData4LibraryApiError,
-  normalizeIsbn,
 } from "@/lib/data4library";
 import type {
   Book,
@@ -175,7 +175,7 @@ export async function GET(request: NextRequest) {
   }
 
   const lookupCandidates = books.filter(
-    (book) => normalizeIsbn(book.isbn).length >= 10,
+    (book) => getIsbnCandidates(book.isbn).length > 0,
   );
   const allLibraryLookupsFailed =
     lookupCandidates.length > 0 &&

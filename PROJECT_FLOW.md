@@ -161,6 +161,8 @@ https://www.nl.go.kr/seoji/SearchApi.do
 
 응답의 `docs`를 `Book` 타입으로 변환합니다. 변환 소스는 `route.ts`의 `mapNlDocToBook`입니다.
 
+국립중앙도서관의 `EA_ISBN` 값은 경우에 따라 10자리/13자리 ISBN 하나가 아니라 여러 ISBN이 붙어 있거나 부가 문자가 섞일 수 있습니다. Data4Library 호출 전 `lib/data4library.ts`의 `getIsbnCandidates`가 10자리 또는 13자리 ISBN 후보를 추출합니다.
+
 ### 7.3 Data4Library 소장 도서관 조회
 
 소스:
@@ -266,6 +268,7 @@ export type Book = {
 | `DATA4LIBRARY_API_KEY` 없음 | `route.ts` | `500` |
 | 국립중앙도서관 API 실패 | `route.ts`, `nl-fetch.ts` | `502` |
 | Data4Library `outOflimit` | `data4library.ts`, `route.ts` | `429` |
+| Data4Library `isbnLengthErr` | `data4library.ts` | 해당 ISBN 후보만 제외하고 계속 진행 |
 | Data4Library 전체 조회 실패 | `route.ts` | `502` |
 | 클라이언트 네트워크 오류 | `app/page.tsx` | 화면 오류 메시지 |
 
