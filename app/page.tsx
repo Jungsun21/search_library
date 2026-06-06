@@ -32,7 +32,7 @@ export default function Home() {
   const [queryInput, setQueryInput] = useState("");
   const [searchType, setSearchType] = useState<BookSearchType>("ebook");
   const [regionCode, setRegionCode] =
-    useState<LibraryRegionSelection>("all");
+    useState<LibraryRegionSelection>("31");
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
