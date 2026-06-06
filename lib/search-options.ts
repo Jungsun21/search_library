@@ -33,7 +33,6 @@ export const DATA4LIBRARY_REGION_CODES = DATA4LIBRARY_REGIONS.map(
 );
 
 export const LIBRARY_REGION_OPTIONS = [
-  { value: "all", label: "전국" },
   ...DATA4LIBRARY_REGIONS.map(({ code, name }) => ({
     value: code,
     label: name,
